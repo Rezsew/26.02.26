@@ -1,0 +1,222 @@
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <string>
+#include <windows.h>
+using namespace std;
+
+#define MAX_DISCOUNT 20
+#define SERVICE_PERCENT 5
+#define CHECK_PRICE(p) ((p) > 0)
+
+struct Item {
+    string name;
+    double price;
+    int quantity;
+};
+
+struct Order {
+    int id;
+    string customer;
+    vector<Item> items;
+
+    double sum() {
+        double total = 0;
+        for (int i = 0; i < items.size(); i++)
+            total += items[i].price * items[i].quantity;
+        return total * (1 + SERVICE_PERCENT / 100.0);
+    }
+
+    void print() {
+        cout << "Заказ " << id << " " << customer << ": ";
+        for (int i = 0; i < items.size(); i++)
+            cout << items[i].name << " ";
+        cout << " сумма: " << sum() << endl;
+    }
+
+    double operator+(double discount) {
+        return sum() * (1 - discount / 100.0);
+    }
+};
+
+struct Store {
+    vector<Order> orders;
+
+    void load() {
+        ifstream file("orders.txt");
+        if (!file) return;
+        Order o;
+        while (file >> o.id >> o.customer) {
+            int n;
+            file >> n;
+            for (int i = 0; i < n; i++) {
+                Item it;
+                file >> it.name >> it.price >> it.quantity;
+                if (CHECK_PRICE(it.price))
+                    o.items.push_back(it);
+            }
+            if (o.items.size() > 0)
+                orders.push_back(o);
+            o.items.clear();
+        }
+    }
+
+    void removeEmpty() {
+        vector<Order> newOrders;
+        for (int i = 0; i < orders.size(); i++)
+            if (orders[i].items.size() > 0)
+                newOrders.push_back(orders[i]);
+        orders = newOrders;
+    }
+
+    void sortBySum(bool asc) {
+        for (int i = 0; i < orders.size(); i++)
+            for (int j = i + 1; j < orders.size(); j++)
+                if ((asc && orders[i].sum() > orders[j].sum()) ||
+                    (!asc && orders[i].sum() < orders[j].sum()))
+                    swap(orders[i], orders[j]);
+    }
+
+    void sortByName(bool asc) {
+        for (int i = 0; i < orders.size(); i++)
+            for (int j = i + 1; j < orders.size(); j++)
+                if ((asc && orders[i].customer > orders[j].customer) ||
+                    (!asc && orders[i].customer < orders[j].customer))
+                    swap(orders[i], orders[j]);
+    }
+
+    void sortByItemsCount(bool asc) {
+        for (int i = 0; i < orders.size(); i++)
+            for (int j = i + 1; j < orders.size(); j++)
+                if ((asc && orders[i].items.size() > orders[j].items.size()) ||
+                    (!asc && orders[i].items.size() < orders[j].items.size()))
+                    swap(orders[i], orders[j]);
+    }
+
+    string mostPopularItem() {
+        string popItem;
+        int maxCount = 0;
+        for (int i = 0; i < orders.size(); i++)
+            for (int j = 0; j < orders[i].items.size(); j++) {
+                string name = orders[i].items[j].name;
+                int total = 0;
+                for (int x = 0; x < orders.size(); x++)
+                    for (int y = 0; y < orders[x].items.size(); y++)
+                        if (orders[x].items[y].name == name)
+                            total += orders[x].items[y].quantity;
+                if (total > maxCount) {
+                    maxCount = total;
+                    popItem = name;
+                }
+            }
+        return popItem;
+    }
+
+    vector<vector<double>> salesMatrix() {
+        vector<vector<double>> matrix(orders.size());
+        for (int i = 0; i < orders.size(); i++) {
+            for (int j = 0; j < orders[i].items.size(); j++)
+                matrix[i].push_back(orders[i].items[j].price * orders[i].items[j].quantity);
+        }
+        return matrix;
+    }
+
+    vector<Order> findBySubstring(string substr) {
+        vector<Order> result;
+        for (int i = 0; i < orders.size(); i++)
+            for (int j = 0; j < orders[i].items.size(); j++)
+                if (orders[i].items[j].name.find(substr) != string::npos) {
+                    result.push_back(orders[i]);
+                    break;
+                }
+        return result;
+    }
+
+    double totalRevenue() {
+        double total = 0;
+        for (int i = 0; i < orders.size(); i++)
+            total += orders[i].sum();
+        return total;
+    }
+
+    double averageCheck() {
+        return orders.size() ? totalRevenue() / orders.size() : 0;
+    }
+
+    Order maxOrder() {
+        Order max = orders[0];
+        for (int i = 1; i < orders.size(); i++)
+            if (orders[i].sum() > max.sum())
+                max = orders[i];
+        return max;
+    }
+
+    string maxSpendingCustomer() {
+        if (orders.empty()) return "";
+        string best = orders[0].customer;
+        double max = 0;
+        for (int i = 0; i < orders.size(); i++) {
+            double sum = 0;
+            for (int j = 0; j < orders.size(); j++)
+                if (orders[j].customer == orders[i].customer)
+                    sum += orders[j].sum();
+            if (sum > max) {
+                max = sum;
+                best = orders[i].customer;
+            }
+        }
+        return best;
+    }
+
+    void printStats() {
+        cout << "\n СТАТИСТИКА \n";
+        cout << "Общая выручка: " << totalRevenue() << endl;
+        cout << "Средний чек: " << averageCheck() << endl;
+        if (orders.size() > 0) {
+            cout << "Максимальный заказ: ";
+            maxOrder().print();
+            cout << "Клиент с макс. тратами: " << maxSpendingCustomer() << endl;
+        }
+        cout << "Самый популярный товар: " << mostPopularItem() << endl;
+    }
+
+    void printAll() {
+        for (int i = 0; i < orders.size(); i++)
+            orders[i].print();
+    }
+};
+
+int main() {
+    SetConsoleOutputCP(1251);
+    SetConsoleCP(1251);
+
+    Store s;
+    s.load();
+    s.removeEmpty();
+
+    cout << " все заказы: " << endl;
+    s.printAll();
+
+    cout << "\nсортировка по сумме " << endl;
+    s.sortBySum(true);
+    s.printAll();
+
+    cout << "\nпоиск по подстроке " << endl;
+    string substr;
+    cout << "Введите подстроку: ";
+    cin >> substr;
+
+    vector<Order> found = s.findBySubstring(substr);
+    for (int i = 0; i < found.size(); i++) found[i].print();
+
+    cout << "\nпродажи " << endl;
+    vector<vector<double>> m = s.salesMatrix();
+    for (int i = 0; i < m.size(); i++) {
+        cout << "Заказ " << i << ": ";
+        for (int j = 0; j < m[i].size(); j++) cout << m[i][j] << " ";
+        cout << endl;
+    }
+
+    s.printStats();
+    return 0;
+}
